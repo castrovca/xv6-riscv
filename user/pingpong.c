@@ -5,41 +5,75 @@
 int main(int argc, char *argv[])
 {
 
-    int p[2];
-    pipe(p);
-    char msg = 'A'; // el byte que enviará el padre
-    char msgre; // el contenedor que recibirá el byte
-    /**
-     * Estandar UNIX / POSIX
-     * 0 = LEER (read)
-     * 1 = ESCRITURA (write)
-     *  
-     * */    
-    int pid = fork();
+    int p2c[2]; 
+    int c2p[2]; 
 
-
+    pipe(p2c); // padre a hijo
+    pipe(c2p); // hijo a padre
     
-    if (pid > 0) {
-        // el proceso padre tiene el pid mayor a cero.
-        printf("parent: sending message\n");
-        close(p[0]);
-        write(p[1], &msg, 1);
-        pid = wait((int *)0);
-        printf("parent: child has finished\n");
-    } else if (pid == 0) {
-        // el proceso hijo equivale a 0 y -1 si hay un error. 
-        read(p[0], &msgre, 1);
-        close(p[1]);
-        printf("child: %c\n", msgre);
+    
+    int pid = fork();
+    
+
+    if(pid > 0) {
+        int N; // número de intercambios
+
+        close(p2c[0]); // el padre no lee de p2c
+        close(c2p[1]); // el padre no escribe en c2p
+
+        if(!argv[1]) {
+            fprintf(2, "Usando default (10000 intercambios)\n");
+            N = 10000; // valor por defecto si no se proporciona un argumento
+        } else {
+            N = atoi(argv[1]); // obtener el número de intercambios desde los argumentos de línea de comandos
+            fprintf(1, "Usando %d intercambios\n", N);
+        }
+
+        int startTime = uptime(); // obtener el tiempo de inicio
+
+        for(int i = 0; i < N; i++) {
+            char b = 'b';
+            write(p2c[1], &b, 1);
+            read(c2p[0], &b, 1);
+        }
+        int stopTime = uptime(); // obtener el tiempo al terminar
+        int elapsedTime = stopTime - startTime; // calcular el tiempo transcurrido
+
+        fprintf(1, "Tiempo transcurrido: %d ticks\n", elapsedTime);
+
+         //evitar division por cero en caso de que el tiempo transcurrido sea cero
+        if (elapsedTime > 0) {
+            int intercambiosPorSegundo = (N*10) / elapsedTime; // calcular el número de intercambios por segundo
+            fprintf(1, "Intercambios por segundo: %d\n", intercambiosPorSegundo);
+
+        }
+
+
+        close(p2c[1]); // envia EOF al hijo cerrando el extremo de escritura del pipe p2c
+        close(c2p[0]); // ya no tendrá mas lecturas del pipe c2p
+
+        wait(0); // espera a que el hijo termine
+    } else if (pid == 0) { 
+        char b;
+        close(p2c[1]); // el hijo no escribe en p2c
+        close(c2p[0]); // el hijo no lee de c2p
+
+        while(read(p2c[0], &b, 1) > 0) {
+            write(c2p[1], &b, 1);
+        }
+
+        close(p2c[0]); // recibimos EOF del padre, cerramos el extremo de lectura del pipe p2c
+        close(c2p[1]); // ya no se enviará más bytes al padre. 
+
         exit(0);
     } else {
-        // Imprimir error. 
-        printf("Error al crear el proceso.");
+        // si el fork() falla, se imprime un mensaje de error y se termina el programa
+        fprintf(2, "fork failed\n");
         exit(1);
     }
-    
-    exit(0);
 
+    exit(0);
+    // siempre asegurarse de liberar los recursos al completar el programa sea cual sea el resultado. 
 }
 
 
@@ -67,5 +101,7 @@ int main(int argc, char *argv[])
  * 
  * "might come out in either order (or even intermixed), 
  * depending on whether the parent or child gets to its printf call first." 
+ * 
+ * EJERCICIO TERMINADO 3/12/2026 
  * 
  */
